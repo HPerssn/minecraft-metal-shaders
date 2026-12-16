@@ -39,7 +39,8 @@ of both behaviours.
 
 The band is **world-anchored**: `bandFloor .. bandFloor + bandLid`, the same slab of air for every pixel and every ray, so
 fog does not change when you climb and looking up sees the same medium as looking down. The floor sits ON the water
-(`SEA + 1`, y 64), not under it: the densest part of every bank is the flat base at the floor, and at `SEA - 4` (y 59) that
+(`SEA`, y 63: the water's top is y 62.9; it was `SEA + 1`, y 64, until that showed as every bank starting a block over
+the water and the beaches), not under it: the densest part of every bank is the flat base at the floor, and at `SEA - 4` (y 59) that
 base rendered inside the water column, so looking at a river you saw fog filling the water.
 
 There is deliberately no test on the camera's y in the pass. The old ground-anchored band - one stacked on each pixel's
@@ -70,6 +71,9 @@ would read as a fade instead of as banks breaking up.
 
 ## The modes
 
+The DEFAULT is `classic` since the merge of #83 (9e8c9645, "to preserve baseline look & performance"): volumetric
+is opt-in on the Fog page, so a bench run needs `-Dmcopt.shade.fog.mode=volumetric` to see this module at all.
+
 `mcopt.shade.fog.mode` is live (the settings screen switches it without a restart - unlike the module's own flag
 `mcopt.shade.fog`, which is a startup one because the pass's pipelines are built at setup):
 
@@ -81,6 +85,42 @@ would read as a fade instead of as banks breaking up.
 
 "Classic" is not "the module off": with the module off the analytic haze takes the distance back, which is exactly the
 classic look, but the module's own pass would still be encoded. Classic runs neither.
+
+## Regions: not one deck everywhere
+
+Seen from afar every bank had the same shape: one floor and one lid for the whole world, one bank size (the 8x cells,
+~31 blocks), one cloud type, and the billows' 120-block tile repeating across the far field. `fogDensity` now reads the
+weather map once more, at the cloud's own scale and rotated 34.4 degrees off the 8x grid, and takes three slow fields from
+that one sample:
+
+- **r** (~1500-block regions) shifts the coverage by up to +-0.45 x `region`: some country holds a thick fog, some little;
+- **b** (~680 blocks) sets the deck's height, 45 % to 100 % of the lid: a thin sheet over one valley, a tall bank over the
+  next. Inside the band only, so the march's clip is unchanged. (A first version also lifted a low deck's floor by up to 3
+  blocks; dropped, because fog hovering over the water was exactly the complaint below;)
+- **a** (~170 blocks, valley-sized) shifts the type by up to +-0.35, picks the patches whose banks are the same cells at 0.41x
+  (~75 blocks, `sizeMix`), and offsets the billows' tile by up to 30 blocks (`warp`), so the repeat does not line up from one
+  bank to the next.
+
+Each key at 0 gives back the old deck; all three at 0 also skip the extra sample. FogParams grew to 208 bytes (`vary`,
+`base2`).
+
+**The base.** Every bank started in the same flat plane about a block over the water and the beaches (seen in game,
+2.0.3): the floor was y 64 while the water's top is y 62.9, and the toe was a 1.3-block ramp from it. The floor is now y 63
+(`base` 0), and `raggedBase` (0.7) starts the toe 0..2.5 blocks up with the billows' b channel (3D, so the base differs
+along its length too) and widens the ramp to up to 3 blocks: some banks sit on the water, some lift off it. Played in game
+with the regions on: they looked right; the base was the remaining problem.
+
+Looked at in one run (bench-results/20261216-*-fog-regions-vol, mcopt DEV-26.4, M3, 2940x1912, sunrise, `fog.mode=volumetric`
+forced: the bench instance otherwise gets the classic default), old = regions, size mix, warp and ragged base at 0 and
+`base` 1, against the defaults. Low over the sea (y 72): the old deck is a slab hovering over the water with a flat underside
+and a strip of clear air below it; the new one lies on the water, uneven. From above (y 118): the old banks are a few
+round puffs of one size on the water; the new ones are flatter and differ in size, and at `max` they merge into sheets.
+The cost is NOT measured: in that run the paired spin phases went 22 / 85 / 149 / 53 / 43 / 36 ms of GPU a frame (other
+apps busy, the game paused once, and DRS moved the resolution), so nothing can be read from them. Expected: one more
+weather sample per density call (two in the size-mix patches), at half resolution and at most 24 steps. Still to do: the
+ground mist (ShadeLook MIST_BASE, full density below y 67 everywhere) stays in volumetric mode and is a second flat level.
+Not yet looked at in-game, and its cost is not yet measured (one more weather sample per density call, two in the size-mix
+patches).
 
 ## Where the numbers live
 
@@ -103,11 +143,11 @@ and the other is not.
 
 | key | default | range | what it does |
 |---|---|---|---|
-| `mcopt.shade.fog.mode` | `volumetric` | - | the three modes above |
+| `mcopt.shade.fog.mode` | `classic` | - | the three modes above |
 | `mcopt.shade.fog.sigma` | 0.13 | 0..0.6 | extinction at density 1, 1/block, before the player's haze slider. The one thickness knob: T = exp(-sigma x distance) through a fully dense bank, so 0.13 is T 0.07 at 20 blocks. |
 | `mcopt.shade.fog.coverage` | 0.72 | 0.05..0.95 | how much of the weather map holds a bank. |
 | `mcopt.shade.fog.type` | 0.15 | 0..1 | the cloud type: 0 = a flat deck, 1 = towering. Low keeps the banks flat with only their cores standing up. |
-| `mcopt.shade.fog.base` | +1 over sea level | -64..128 | the band's floor, as an offset from sea level. The screen shows the absolute height (y 64). |
+| `mcopt.shade.fog.base` | 0 over sea level | -64..128 | the band's floor, as an offset from sea level. The screen shows the absolute height (y 63). |
 | `mcopt.shade.fog.lid` | 22 | 4..200 | the band's thickness in blocks. A fog deck, not a cloud column. |
 | `mcopt.shade.fog.burnOff` | 1 | 0..1 | how far the dawn fog burns off. 0 = a fog that stays all day. |
 | `mcopt.shade.fog.hazeResidual` | 0 | 0..1 | how much of the analytic haze survives once the fog has taken the distance over. 0 = the marcher is the only fog, which is the point. |
@@ -124,6 +164,11 @@ and the other is not.
 | `mcopt.shade.fog.valleyRadius` | 28 | 8..96 | the depth probe's radius: how wide a hollow has to be to gather the extra density. |
 | `mcopt.shade.fog.near` | 2 | 0..32 | where the march starts, blocks from the camera. |
 | `mcopt.shade.fog.dist` | 0 | 0..512 | how far the march runs, blocks. 0 = the render distance's fog end. |
+| `mcopt.shade.fog.region` | 0.6 | 0..1 | how much the fog differs from place to place: thickness by region, deck height, type. 0 = the one uniform deck. |
+| `mcopt.shade.fog.regionScale` | 1 | 0.25..4 | the regions' frequency on the weather map (1 = the cloud's own scale: ~1500 / ~680 / ~170-block fields). |
+| `mcopt.shade.fog.sizeMix` | 0.5 | 0..1 | how far the valley-sized patches swap the ~31-block banks for ~75-block ones. |
+| `mcopt.shade.fog.raggedBase` | 0.7 | 0..1 | how uneven the banks' base is: the toe starts 0..2.5 blocks up with the billows, over a softer ramp. 0 = one flat plane. |
+| `mcopt.shade.fog.warp` | 0.5 | 0..1 | how far the billows' 120-block tile is shifted from patch to patch (up to 30 blocks at 1). |
 
 ## Notes
 

@@ -229,7 +229,7 @@ public final class ShadeFog {
 			// The band's floor and thickness are bandFloor / bandLid, read in frame(): the floor sits ON the water, not under it.
 			// It defaulted to SEA - 4 (y 59), four blocks below sea level 63, so the densest part of every bank - the flat base
 			// is at the floor - rendered inside the water column, and looking at a river or a lake you saw fog filling the
-			// water. SEA + 1 (y 64) puts the flat base just above the surface, which is where valley fog actually forms.
+			// water. SEA (y 63) puts the base on the surface (the water's top is y 62.9; y 64 left a block of clear air under every bank).
 			// (ShadeLook.MIST_BASE, the analytic mist layer's offset, is +4 for the same reason: mist gathers above the water.)
 			// The lid is the band's height: a fog deck, not a cloud column. The banks are flat because the cloud type below is
 			// low; the lid is what bounds them, and the tallest cores rise toward it.
@@ -281,7 +281,9 @@ public final class ShadeFog {
 			int fw = Math.max(1, Math.round(lw * FogConfig.scale())), fh = Math.max(1, Math.round(lh * FogConfig.scale()));
 			float jitter = (float) ((frame * 0.6180339887) % 1.0);
 			FogParams.pack(PARAMS, fw, fh, lw, lh, f, sigma, marchEnd, bandFloor, bandLid, tNear, edgeExp, weatherK, billowK, erosion, coverage,
-				type, detailK, detailErosion, f.skyTime, f.exposure, hist, reset, frame, jitter, daylightMin, valleyRadius, motes);
+				type, detailK, detailErosion, f.skyTime, f.exposure, hist, reset, frame, jitter, daylightMin, valleyRadius, motes,
+				FogDefaults.live("region"), FogDefaults.live("regionScale"), FogDefaults.live("sizeMix"), FogDefaults.live("warp"),
+				FogDefaults.live("raggedBase"));
 			try (MemoryStack stack = MemoryStack.stackPush()) {
 				long err = stack.ncalloc(1, ERR, 1);
 				int r = FogNative.render(c.enc(), state, c.scene(), c.depth(), noise, weather, MemoryUtil.memAddress(PARAMS), FogParams.SIZE, fw,

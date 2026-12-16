@@ -32,7 +32,7 @@ package mcopt.metal.shade.fog;
  * <li>{@code mcopt.shade.fog.dist} (0 = the render distance's fog end): how far the march runs, blocks.</li>
  * <li>{@code mcopt.shade.fog.sigma} (0.13): extinction at density 1, 1/block, before the player's haze slider. The one
  * thickness knob: T = exp(-sigma x distance) through a fully dense bank, so 0.13 is T 0.07 at 20 blocks.</li>
- * <li>{@code mcopt.shade.fog.base} (+1 over sea level, y 64) and {@code .lid} (22): the band's floor as an offset from sea
+ * <li>{@code mcopt.shade.fog.base} (at sea level, y 63) and {@code .lid} (22): the band's floor as an offset from sea
  * level, and its thickness in blocks. The band has an ALTITUDE OF ITS OWN: the same slab of air for every pixel, so fog does
  * not change when you climb and looking up sees the same medium as looking down. Raise {@code base} to lift the deck, or
  * raise {@code lid} to make it deeper.</li>

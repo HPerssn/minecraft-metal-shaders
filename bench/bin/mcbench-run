@@ -11,7 +11,8 @@
 set -u
 
 WORK="$(cd "$(dirname "$0")/.." && pwd)"
-PRISM_APP="/Users/gaelquintanilla/Downloads/Prism Launcher.app"
+PRISM_APP="${MCBENCH_PRISM_APP:-/Users/gaelquintanilla/Downloads/Prism Launcher.app}"
+[ -d "$PRISM_APP" ] || PRISM_APP="/Applications/Prism Launcher.app"
 INST_ROOT="$HOME/Library/Application Support/PrismLauncher/instances"
 STATE="$WORK/.mcbench"
 LOCK="$WORK/.gamelock"

@@ -120,11 +120,11 @@ public final class FogDefaults {
 		slider(new Slider("sigma", 0.13f, 0, 300, 0.0013f, 0f, Show.PERCENT, "%"), 0f, 0.6f);
 		slider(new Slider("coverage", 0.72f, 5, 95, 0.01f, 0f, Show.PERCENT, "%"), 0.05f, 0.95f);
 		slider(new Slider("type", 0.15f, 0, 100, 0.01f, 0f, Show.PERCENT, "%"), 0f, 1f);
-		// The band's floor: the screen shows the absolute height (y 64) and the key stores the offset from the sea level, so
+		// The band's floor: the screen shows the absolute height (y 63) and the key stores the offset from the sea level, so
 		// the two differ by a constant. The mapping is the same for every position, so the default position (64) and the
-		// stored default (1) cannot drift apart. The positions stop at y 191, the highest the module accepts (its range is
+		// stored default (0) cannot drift apart. The positions stop at y 191, the highest the module accepts (its range is
 		// -64..128 over the sea level): before this the screen offered a height the module silently clipped.
-		slider(new Slider("base", 1f, 0, 191, 1f, -ShadeLook.SEA, Show.Y, ""), -64f, 128f);
+		slider(new Slider("base", 0f, 0, 191, 1f, -ShadeLook.SEA, Show.Y, ""), -64f, 128f);
 		slider(new Slider("lid", 22f, 4, 200, 1f, 0f, Show.VALUE, ShadeOption.BLOCKS), 4f, 200f);
 		slider(new Slider("burnOff", 1f, 0, 100, 0.01f, 0f, Show.PERCENT, "%"), 0f, 1f);
 		slider(new Slider("hazeResidual", 0f, 0, 100, 0.01f, 0f, Show.PERCENT, "%"), 0f, 1f);
@@ -144,6 +144,12 @@ public final class FogDefaults {
 		knob("valleyRadius", 28f, 8f, 96f);
 		knob("near", 2f, 0f, 32f);
 		knob("dist", 0f, 0f, 512f);
+		// the variation from place to place (fog.metal, "regions"): 0 for each is the one uniform deck the module had before
+		knob("region", 0.6f, 0f, 1f);
+		knob("regionScale", 1f, 0.25f, 4f);
+		knob("sizeMix", 0.5f, 0f, 1f);
+		knob("warp", 0.5f, 0f, 1f);
+		knob("raggedBase", 0.7f, 0f, 1f);
 	}
 
 	private FogDefaults() {

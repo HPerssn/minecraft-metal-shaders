@@ -168,7 +168,7 @@ int mc_fog_render(Enc *enc, FogState *s, id<MTLTexture> color, id<MTLTexture> de
 			reset = 1;
 		}
 		// FogParams.temporal.y (float 37, the 8th float4's y): the temporal pass ignores the history this frame
-		float local[48]; // FogParams: 176 bytes (11 x float4); room to spare
+		float local[64]; // FogParams: 208 bytes (13 x float4); room to spare
 		if (paramBytes > (int) sizeof(local)) paramBytes = sizeof(local);
 		memcpy(local, params, paramBytes);
 		if (paramBytes >= 38 * 4) local[37] = reset ? 1.0f : local[37];

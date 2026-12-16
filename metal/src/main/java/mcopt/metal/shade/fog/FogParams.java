@@ -21,7 +21,7 @@ import mcopt.metal.shade.ShadeFrame;
 
 /**
  * The per-frame state of the cloudlike fog, in the exact layout of struct FogParams (fog.metal; change both together).
- * 11 x float4 = 176 bytes.
+ * 13 x float4 = 208 bytes.
  *
  * <p>The density is clouds.metal's cumulus function and the light is its scattering model, so the numbers come from the same
  * places: the sun's graded colour and the sky's ambient are ShadeFrame's (ShadeLook already graded them), and the phase and
@@ -29,7 +29,7 @@ import mcopt.metal.shade.ShadeFrame;
  */
 public final class FogParams {
 	/** Bytes of struct FogParams (fog.metal). */
-	public static final int SIZE = 176;
+	public static final int SIZE = 208;
 
 	// The cloud module's scattering constants (CloudParams defaults, clouds.metal cloudSampleLight / cloudPhase).
 	private static final float PHASE_G = 0.6f;      // the forward lobe's g
@@ -67,11 +67,16 @@ public final class FogParams {
 	 * @param valleyRadius how far the valley test looks, blocks
 	 * @param motes     the motes' emission strength (0 = off): the fog march's blue points of light, attenuated by the fog
 	 *                  itself rather than added to the finished image (fog.metal fogMoteGlow)
+	 * @param region    how much the fog differs from place to place (0 = one deck everywhere): thickness, deck height, type
+	 * @param regionK   the regions' frequency on the weather map (1 = the cloud's own scale)
+	 * @param sizeMix   how far the valley-sized patches swap the ~31-block banks for ~75-block ones
+	 * @param warp      how far the billows' tile is shifted from patch to patch (0..1, up to 30 blocks)
+	 * @param raggedBase how uneven the banks' base is (0 = one flat plane under every bank)
 	 */
 	public static void pack(ByteBuffer out, int fogW, int fogH, int liveW, int liveH, ShadeFrame f, float sigma, float dist, float floorY,
 		float lid, float near, float edgeExp, float weatherK, float billowK, float erosion, float coverage, float type, float detailK,
 		float detailErosion, float clock, float exposure, float hist, boolean drop, int frame, float jitter,
-		float daylightMin, float valleyRadius, float motes) {
+		float daylightMin, float valleyRadius, float motes, float region, float regionK, float sizeMix, float warp, float raggedBase) {
 		ByteBuffer b = out.duplicate().order(ByteOrder.LITTLE_ENDIAN);
 		put4(b, 0, fogW, fogH, liveW, liveH);
 		// shape.w: the strength. Always 1: the caller does not encode a pass at all when the fog is off.
@@ -97,6 +102,8 @@ public final class FogParams {
 		put4(b, 144, hist, drop ? 1f : 0f, valleyRadius, jitter);
 		// y: the motes (fog.metal fogMoteGlow). 0 unless the Fantasy style has them on: the march then skips the test entirely.
 		put4(b, 160, detailK, motes, detailErosion, clock);
+		put4(b, 176, region, regionK, sizeMix, warp);
+		put4(b, 192, raggedBase, 0f, 0f, 0f);
 	}
 
 	private static void put4(ByteBuffer b, int at, float x, float y, float z, float w) {

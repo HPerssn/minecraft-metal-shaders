@@ -64,6 +64,8 @@ struct FogParams {
 	float4 sunDir;    // 128 xyz the light's direction, w the pre-exposure scale the in-scatter is added at
 	float4 temporal;  // 144 x the history's weight, y the drop flag (1 = ignore the history), z the valleys' test radius (blocks), w the march's jitter
 	float4 view;      // 160 x the detail noise's frequency, y the motes' strength (0 = off), z the detail's erosion depth, w the clock (the banks' drift)
+	float4 vary;      // 176 x the regions' strength (0 = one deck everywhere), y their frequency on the weather map, z the size mix, w the billows' warp
+	float4 base2;     // 192 x the ragged base's strength (0 = the flat toe), yzw spare
 };
 
 // ---- density -------------------------------------------------------------------------------------------------------------
@@ -105,24 +107,63 @@ static float fogDensity(float3 pAbs, float light, constant FogParams &p, texture
 	// the weather map at the fog's own cell size, drifting with the clock so the banks move
 	// Use explicit LOD inside the divergent raymarch loop so screen-space derivatives never corrupt across early exits.
 	float2 xz = pAbs.xz + float2(p.view.w * 0.35, p.view.w * 0.12);
+	// (regions) One band, one bank size and one type everywhere made every bank the same shape from afar: the same floor, the
+	// same crown height, ~31-block cells side by side, and the billows' 120-block tile repeating across the far field. One
+	// more read of the weather map, at the cloud's own scale and rotated off the 8x grid, gives three slow fields that differ
+	// between places: r (~1500-block regions) how thick a country's fog is, b (~680) how high its deck stands, a (~170) the
+	// valley-sized patches that pick the bank size and type and shift the billows' tile. vary = 0 skips it: the old deck.
+	float typeW = p.phase.w, covShift = 0.0, bigCells = 0.0, lidBlocks = max(p.base.y, 1.0);
+	float2 warp = float2(0.0);
+	if (p.vary.x + p.vary.z + p.vary.w > 0.0) {
+		float2 q = float2(xz.x * 0.8253 - xz.y * 0.5646, xz.x * 0.5646 + xz.y * 0.8253); // 34.4 degrees
+		float k = p.vary.y;
+		half4 rg = weather.sample(fogRep, q * (k / FOG_WEATHER_TILE) + float2(0.37, 0.61),
+			level(max(weatherLod + log2(k / max(p.noise.x, 1e-3)), 0.0)));
+		float s = p.vary.x;
+		covShift = (float(rg.r) - 0.5) * 0.9 * s;
+		// the deck's height: from 45 % of the lid to all of it, so a thin sheet over one valley and a tall bank over the next.
+		// Inside the band only: the march's clip is unchanged. (The floor stays where it is: lifting low decks off it showed
+		// as fog hovering over the water.)
+		float tall = saturate(float(rg.b) * 1.6 - 0.3);
+		lidBlocks = max(p.base.y * mix(1.0, mix(0.45, 1.0, tall), s), 1.0);
+		h = (pAbs.y - p.base.x) / lidBlocks;
+		if (h >= 1.0) return 0.0;
+		typeW = saturate(p.phase.w + (float(rg.a) - 0.5) * 0.7 * s);
+		bigCells = p.vary.z * smoothstep(0.35, 0.65, float(rg.a));
+		warp = (float2(rg.a, rg.b) - 0.5) * (p.vary.w * 60.0);
+	}
 	half4 w = weather.sample(fogRep, xz * (p.noise.x / FOG_WEATHER_TILE), level(weatherLod));
 	// coverage by region (the map's r), the cells (g) say where the banks stand
-	float cov = saturate(p.noise.w + (float(w.r) - 0.5) * 0.55);
+	float cov = saturate(p.noise.w + (float(w.r) - 0.5) * 0.55 + covShift);
 	float cell = float(w.g);
+	if (bigCells > 0.0) {
+		// (size mix) the same cells at 0.41x the frequency, quarter-turned: ~75-block banks in the patches that hold them
+		half c2 = weather.sample(fogRep, float2(-xz.y, xz.x) * (p.noise.x * 0.41 / FOG_WEATHER_TILE) + float2(0.5),
+			level(max(weatherLod - 1.286, 0.0))).g;
+		cell = mix(cell, float(c2), bigCells);
+	}
 	float core = saturate((cell - (1.0 - cov)) / max(cov, 0.08));
 	if (core <= 0.0) return 0.0;
 	// the vertical profile: a flat base, the footprint shrinking toward the top. p.phase.w is the cloud type (0 = a flat
 	// deck, 1 = towering): the fog's default sits low so the banks are flat and only their cores rise.
-	float topH = mix(0.30, 1.0, p.phase.w) * (0.45 + 0.55 * core);
+	float topH = mix(0.30, 1.0, typeW) * (0.45 + 0.55 * core);
 	float x = h / max(topH, 0.05);
-	float d = core - x * x * mix(0.95, 0.6, p.phase.w);
-	// the flat base: a hard toe so a bank has a floor rather than fading out into the air below it
-	d *= smoothstep(0.0, 0.06, h);
+	float d = core - x * x * mix(0.95, 0.6, typeW);
 	if (d <= 0.0) return 0.0;
 	// billows: Worley distance squared eats into the shape between the cells, more where the medium is thin. The weighting is
 	// the wisp term: as d approaches 0 near the top edge, thin -> 1 and the erosion carves the crown into separate tongues.
-	float3 n3 = float3(xz.x, pAbs.y, xz.y);
+	// (warp) the billows' tile shifted by up to 30 blocks, differently from patch to patch, so its 120-block repeat does not
+	// line up from one bank to the next
+	float3 n3 = float3(xz.x + warp.x, pAbs.y, xz.y + warp.y);
 	half4 n = noise.sample(fogRep, n3 * (FOG_NOISE_SCALE * p.noise.y), level(0.0));
+	// the base: a toe so a bank has a floor rather than fading out into the air below it. Flat (base2.x = 0) it was one plane
+	// at the same height under every bank, which read as all fog starting a block over the ground. Ragged, the toe starts
+	// 0..2.5 blocks up with the billows (3D, so it differs along the base too) and comes in over a softer ramp: some banks
+	// sit on the water, some lift off it.
+	float hb = h * lidBlocks;
+	float toe0 = p.base2.x * 2.5 * float(n.b);
+	d *= smoothstep(toe0, toe0 + 1.3 + 1.7 * p.base2.x, hb);
+	if (d <= 0.0) return 0.0;
 	float wd = 1.0 - (float(n.g) * 0.75 + float(n.r) * 0.25);
 	float thin = saturate(1.0 - d);
 	thin = thin * (2.0 - thin);
