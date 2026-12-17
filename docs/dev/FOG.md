@@ -69,6 +69,23 @@ The module turns it into the medium thinning in the order a real bank goes:
 Multiplying the density by the fall in area as well would thin the banks and shrink them at the same time, and the burn
 would read as a fade instead of as banks breaking up.
 
+## The light's scale (2026-12-17)
+
+The medium is lit with `f.sky.light` x pi. `ShadeSky`'s light is the sun's irradiance / pi, the scale the terrain wants
+(`direct = sun * ndl`), but the cloud scatter model the fog borrows (four HG octaves, powder, the sky's fill) was tuned on
+`CloudParams`' light, `SUN_INTENSITY` x transmittance with no / pi. Fed the ground's light, a sunlit bank came out about
+three times too dark: seen from the side the single and multiple scattering give 0.05..0.1 x the light, a white block in
+the same sun ~0.8 x, so the fog read as a grey-beige veil, darker than the snow and the clouds overhead, and everything
+behind it turned grey instead of white. (Losing the colour behind the fog is right: droplets scatter every wavelength
+alike, so through a bank of T 0.07 at 20 blocks the far field is mostly the fog's own light. It was the light's level
+that was wrong.)
+
+Measured in one run (`bench-results/20261217-144413-fog-light`, mcopt DEV-26.4, 2940x1912, time 3000, `fog.burnOff=0`,
+three poses at the spot toward / across / away from the sun) with temporary live keys for the sun's and the sky's scale:
+sun x1 is the grey veil; sun x pi gives white banks with soft grey cores, as bright as the cumulus above; the sky's fill
+x2 on top of it changed little (slightly lighter, bluer cores) and was not kept. The ambient's share (`ambBottom.w`) is
+still derived from the unscaled light.
+
 ## The modes
 
 The DEFAULT is `classic` since the merge of #83 (9e8c9645, "to preserve baseline look & performance"): volumetric

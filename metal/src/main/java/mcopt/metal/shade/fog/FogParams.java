@@ -84,9 +84,12 @@ public final class FogParams {
 		put4(b, 32, floorY, lid, near, edgeExp);
 		put4(b, 48, weatherK, billowK, erosion, coverage);
 		// the light: ShadeLook has graded f.sky.light already, so this is the same sun the terrain is lit by. w: the sky's
-		// share of the ambient.
+		// share of the ambient. x pi: f.sky.light is the sun's irradiance / pi (terrain does sun * ndl), while the cloud scatter
+		// model below was tuned on the irradiance itself (CloudParams: SUN_INTENSITY x transmittance). Without it a sunlit bank
+		// came out a grey veil, darker than the snow and the clouds overhead (2026-12-17, docs/dev/FOG.md).
 		float[] l = f.sky.light;
-		put4(b, 64, l[0], l[1], l[2], 1f);
+		final float pi = (float) Math.PI;
+		put4(b, 64, l[0] * pi, l[1] * pi, l[2] * pi, 1f);
 		// the sky's ambient colour and the ground's share of it: what keeps the medium's belly blue-grey instead of black
 		float[] amb = f.sky.ambientSky;
 		float sunLuma = 0.2126f * l[0] + 0.7152f * l[1] + 0.0722f * l[2];
